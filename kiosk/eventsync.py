@@ -5,10 +5,11 @@ timer runs it at boot and every 15 minutes (systemd/kiosk-eventsync.*).
 eventsync.json (~/.config/kiosk/eventsync.json if the kiosk has one) says where to write, how many days ahead to
 look, and which sources to ask:
   {"output": "~/.cache/kiosk/events.json", "days": 14,
-   "sources": [{"source": "recurring", "options": {...}}]}
+   "sources": [{"source": "recurring", "options": {...}}, {"source": "holidays", "minor": true}]}
 
 A source is a module in sources/ exporting events(first, days, **options) -> [{"title", "start", ...}] and check().
-Each event gets tagged with its source. If a source fails, its events from the last good run are kept, so a hiccup
+Each event gets tagged with its source, and with "minor" if its source is marked "minor": true, as holidays and a
+city's events should be, so the calendar shows them only when a day has room once its own events are in. If a source fails, its events from the last good run are kept, so a hiccup
 doesn't empty the calendar. The file is written to a temporary name and moved into place, so the calendar never
 reads half of it.
 
@@ -37,7 +38,8 @@ def sync(config, today=None):
         name = entry["source"]
         try:
             got = importlib.import_module(f"sources.{name}").events(today, days, **entry.get("options", {}))
-            events += [dict(e, source=name) for e in got if e.get("title") and e.get("start")]
+            tag = {"source": name, **({"minor": True} if entry.get("minor") else {})}
+            events += [dict(e, **tag) for e in got if e.get("title") and e.get("start")]
         except Exception as e:
             failed.append(name)
             print(f"eventsync: {name} failed, keeping its last events: {e}", file=sys.stderr)
@@ -73,6 +75,10 @@ def check():
     config["sources"] = config["sources"] + [{"source": "recurring", "options": {"events": [{"title": "x"}]}}]
     again = sync(config, date(2026, 10, 14))
     assert again == got and json.load(open(out))["failed"] == ["recurring"], "a broken source doesn't empty the calendar"
+    config["sources"] = config["sources"][:1] + [{"source": "holidays", "minor": True}]
+    both = sync(config, date(2026, 11, 20))
+    assert {e["source"] for e in both if e.get("minor")} == {"holidays"} and any(e["title"] == "Thanksgiving" for e in both)
+    assert not any(e.get("minor") for e in both if e["source"] == "recurring"), "only a source marked minor is minor"
     print(f"eventsync: ok ({', '.join(names)})")
 
 
