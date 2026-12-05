@@ -11,6 +11,9 @@ date and weather. The page reads the file again whenever it changes, and so it d
 start and end are local times (America/New_York), or plain dates ("2026-10-24") for all-day events. Only title and
 start are required. A broken entry is skipped, and a missing or broken file is just a calendar with no events.
 
+An event marked "minor": true (the event sync marks holidays and a city's events that way) goes after the day's own
+events, so a holiday never pushes Member Night off the day, and its title is blue like an all-day one's.
+
 Options (in playlist.json): events, the events file (default ~/.cache/kiosk/events.json); forecast, the weather
 page's forecast cache (default ~/.cache/weather.json), for each day's weather; title, a name to go before NEXT 14 DAYS
 (a place's name, say STUDIO; without one the heading is just NEXT 14 DAYS).
@@ -32,7 +35,7 @@ BLINK = [packed(Image.new("RGB", (16, 32), c)) for c in (O, BG)]
 
 
 def load_events(path):
-    """the events file -> {date: [events, all-day first, then by start]}"""
+    """the events file -> {date: [events, all-day first, then by start, and minor ones after the rest]}"""
     try:
         return events_from(json.load(open(path)))
     except (OSError, ValueError):
@@ -55,7 +58,7 @@ def events_from(data):
         all_day = bool(e.get("all_day")) or len(e["start"]) == 10
         days.setdefault(start.date(), []).append(dict(e, _start=start, _all_day=all_day))
     for evs in days.values():
-        evs.sort(key=lambda e: (not e["_all_day"], e["_start"]))
+        evs.sort(key=lambda e: (bool(e.get("minor")), not e["_all_day"], e["_start"]))
     return days
 
 
@@ -157,7 +160,7 @@ def draw(now, events, forecast=None, title=None):
             lines = wrap(str(e.get("title", "")), room - len(when), room, left - (len(shown) - n - 1))
             text(img, (x0 + 12, y), when, O)
             for k, line in enumerate(lines):
-                text(img, (x0 + 12 + (16 * len(when) if k == 0 else 0), y), line, C if e["_all_day"] else W)
+                text(img, (x0 + 12 + (16 * len(when) if k == 0 else 0), y), line, C if e["_all_day"] or e.get("minor") else W)
                 y += 36
             left -= len(lines)
         if len(evs) > SHOWN:
@@ -173,6 +176,10 @@ SAMPLE = {"updated": "2026-10-14T15:00:00", "events": [
     {"title": "Halloween Build Night", "start": "2026-10-24", "all_day": True},
     {"title": "Soldering Workshop", "start": "2026-10-24T14:00"}, {"title": "Arduino Night", "start": "2026-10-24T18:00"},
     {"title": "Cleanup Day", "start": "2026-10-24T20:00"}, {"title": "past the window", "start": "2026-11-30T19:00"},
+    {"title": "Fall Festival", "start": "2026-10-17", "all_day": True, "minor": True},
+    {"title": "Halloween Parade", "start": "2026-10-25T17:00", "minor": True},
+    {"title": "Member Night", "start": "2026-10-21T19:00", "end": "2026-10-21T22:00"},
+    {"title": "Philly Pumpkin Fest", "start": "2026-10-21T12:00", "minor": True},
     {"title": "a broken entry with no start"}]}
 FORECAST = {"daily": {"time": [f"2026-10-{d}" for d in range(14, 28)], "weather_code": [0, 2, 3, 61, 95, 71, 45] * 2,
                       "temperature_2m_max": [21 - d for d in range(14)], "temperature_2m_min": [10 - d for d in range(14)]}}
@@ -210,7 +217,9 @@ def _check(folder):
     evs = load_events(events)
     assert [e["title"] for e in evs[date(2026, 10, 18)]] == ["3D Printing 101", "Laser Cutter Checkout"], evs
     assert evs[date(2026, 10, 24)][0]["title"] == "Halloween Build Night", "all-day events come first"
-    assert sum(len(v) for v in evs.values()) == 9, "a broken entry is skipped, not fatal"
+    assert sum(len(v) for v in evs.values()) == 13, "a broken entry is skipped, not fatal"
+    assert [e["title"] for e in evs[date(2026, 10, 21)]] == ["Member Night", "Members Meeting", "Philly Pumpkin Fest"], \
+        "a minor event goes after the day's own, so it's the one that becomes +1 more"
     assert load_events(os.path.join(folder, "missing.json")) == {}, "no file, no events"
     assert hour(datetime(2026, 1, 1, 19)) == "7p" and hour(datetime(2026, 1, 1, 9, 30)) == "9:30a"
     now = datetime(2026, 10, 14, 15, 0)

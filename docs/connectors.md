@@ -76,7 +76,7 @@ The calendar page shows events from `~/.cache/kiosk/events.json` on the kiosk. T
 boot and every 15 minutes, from the sources in the kiosk's `~/.config/kiosk/eventsync.json`. If a source fails, its
 last events are kept.
 
-There are two sources today:
+There are four sources today:
 
 - **`recurring`:** events on the same weekday every week, written into the settings:
   ```json
@@ -89,6 +89,29 @@ There are two sources today:
   ```json
   {"output": "~/.cache/kiosk/events.json", "days": 14, "sources": [{"source": "desk"}]}
   ```
+
+- **`holidays`:** US federal holidays, plus (unless `"observances": false`) the days people keep without getting off
+  work: Valentine's, St. Patrick's, Easter, Mother's and Father's Day, Halloween, Election Day, Christmas Eve and New
+  Year's Eve. It's all worked out in code, so it never needs the network. `skip` leaves some out, and `events` adds
+  your own yearly dates, either a fixed day or the nth weekday of a month (`-1` is the last), with an `offset` in days
+  for one that hangs off another:
+  ```json
+  {"source": "holidays", "minor": true, "options": {"events": [
+    {"title": "Mummers Parade", "month": 1, "day": 1},
+    {"title": "Broad Street Run", "month": 5, "weekday": "sunday", "nth": 1},
+    {"title": "Philadelphia Marathon", "month": 11, "weekday": "thursday", "nth": 4, "offset": -4}]}}
+  ```
+- **`ics`:** any iCalendar feed, like a Google Calendar's public address. `match` keeps only the events whose titles
+  have one of its words in them, and `per_day` caps how many it puts on one day, for a feed that's busier than you
+  want. A feed over 4 MB fails rather than being half read, and a repeating event only shows its first date for now.
+  ```json
+  {"source": "ics", "minor": true, "options": {"url": "https://calendar.google.com/calendar/ical/…/public/basic.ics",
+                                               "match": ["parade", "festival"], "per_day": 1}}
+  ```
+
+**`"minor": true`** on a source puts its events after a day's own on the calendar, in blue. The calendar only has
+room for two lines a day, so a holiday or a city festival shows when there's room and turns into "+1 more" when
+there isn't, and Member Night never gets pushed off by Columbus Day.
 
 `eventsync.json` is set over SSH today. Picking calendars from the setup page is part of the connectors work.
 
